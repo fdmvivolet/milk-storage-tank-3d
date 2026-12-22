@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>04 / Резервуар для хранения молока — 3D (OBJ)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #f4f3ef;
+      --surface: rgba(250, 249, 246, 0.84);
+      --ink: #161a1d;
+      --muted: #5b636b;
+      --line: rgba(22, 26, 29, 0.16);
+      --line-strong: rgba(22, 26, 29, 0.82);
+      --accent: #c93b2b; /* красное колесо вентиля */
+      --accent-soft: rgba(201, 59, 43, 0.10);
+    }
+    body.dark {
+      --bg: #1c2026;
+      --surface: rgba(30, 35, 42, 0.82);
+      --ink: #f1f0ec;
+      --muted: #9da6b0;
+      --line: rgba(241, 240, 236, 0.16);
+      --line-strong: rgba(241, 240, 236, 0.78);
+      --accent: #e05241;
+      --accent-soft: rgba(224, 82, 65, 0.16);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg); color: var(--ink);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      transition: background 0.35s ease, color 0.35s ease;
+    }
+
+    #viewport { position: fixed; inset: 0; display: block; }
+
+    /* Subtle architectural corner crosshairs */
+    .corner {
+      position: fixed; width: 14px; height: 14px; pointer-events: none; z-index: 8;
+      border-color: var(--line-strong); border-style: solid; opacity: 0.45;
+    }
+    .corner.tl { top: 14px; left: 14px; border-width: 1.5px 0 0 1.5px; }
+    .corner.tr { top: 14px; right: 14px; border-width: 1.5px 1.5px 0 0; }
+    .corner.bl { bottom: 14px; left: 14px; border-width: 0 0 1.5px 1.5px; }
+    .corner.br { bottom: 14px; right: 14px; border-width: 0 1.5px 1.5px 0; }
+
+    .mono { font-family: "IBM Plex Mono", ui-monospace, monospace; }
+
+    /* Top-left Swiss Editorial Title + Technical Datasheet */
+    #title-block {
+      position: fixed; top: 30px; left: 32px; z-index: 12;
+      max-width: 340px;
+      pointer-events: auto;
+    }
+    .kicker {
+      display: inline-flex; align-items: center; gap: 8px;
+      font-size: 11px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase;
+      color: var(--muted); margin-bottom: 10px;
+    }
+    .kicker .sq {
+      width: 7px; height: 7px; background: var(--accent); display: inline-block;
+    }
+    #title-block h1 {
+      font-size: clamp(24px, 2.8vw, 34px);
+      font-weight: 700; letter-spacing: -0.03em; line-height: 1.06;
+      margin-bottom: 10px;
+    }
+    #title-block .lead {
+      font-size: 13px; line-height: 1.5; color: var(--muted);
+      margin-bottom: 16px;
+    }
+
+    .spec-grid {
+      display: grid; grid-template-columns: 1fr 1fr;
+      border-top: 1px solid var(--line-strong);
+      border-bottom: 1px solid var(--line);
+      background: var(--surface);
+      backdrop-filter: blur(8px);
+    }
+    .spec-cell {
+      padding: 9px 10px;
+      border-right: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+    }
+    .spec-cell:nth-child(2n) { border-right: none; }
+    .spec-cell:nth-last-child(-n+2) { border-bottom: none; }
+    .spec-label {
+      font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase;
+      color: var(--muted); margin-bottom: 3px;
+    }
+    .spec-value {
+      font-size: 13px; font-weight: 600;
+    }
+
+    .dl-row {
+      display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap;
+    }
+    .dl-btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      text-decoration: none;
+      font-size: 11px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase;
+      color: var(--ink);
+      border: 1px solid var(--line-strong);
+      background: var(--surface);
+      padding: 7px 11px;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+    }
+    .dl-btn:hover { background: var(--ink); color: var(--bg); }
+    .dl-btn.primary {
+      background: var(--accent); border-color: var(--accent); color: #fff;
+    }
+    .dl-btn.primary:hover { filter: brightness(0.92); color: #fff; }
+
+    /* Right-side numbered component index */
+    #parts-panel {
+      position: fixed; top: 30px; right: 32px; z-index: 12;
+      width: 248px;
+      background: var(--surface);
+      backdrop-filter: blur(8px);
+      border-top: 2px solid var(--line-strong);
+      border-bottom: 1px solid var(--line);
+      border-left: 1px solid var(--line);
+      border-right: 1px solid var(--line);
+    }
+    #parts-panel .panel-head {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--line);
+      font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; font-weight: 600;
+    }
+    .part-item {
+      width: 100%; text-align: left;
+      background: transparent; border: none; border-bottom: 1px solid var(--line);
+      color: var(--ink); padding: 10px 14px; cursor: pointer;
+      display: flex; align-items: flex-start; gap: 10px;
+      transition: background 0.15s;
+    }
+    .part-item:last-child { border-bottom: none; }
+    .part-item:hover { background: var(--accent-soft); }
+    .part-item.active { background: var(--ink); color: var(--bg); }
+    .part-num {
+      font-size: 11px; font-weight: 500; color: var(--accent);
+      padding-top: 1px; flex-shrink: 0;
+    }
+    .part-item.active .part-num { color: #ff8e7e; }
+    .part-title { font-size: 12.5px; font-weight: 600; display: block; margin-bottom: 2px; }
+    .part-desc { font-size: 11px; opacity: 0.72; line-height: 1.35; display: block; }
+
+    /* Bottom architectural bar */
+    #toolbar {
+      position: fixed; bottom: 26px; left: 50%; transform: translateX(-50%);
+      z-index: 12;
+      display: flex; align-items: center; flex-wrap: nowrap;
+      background: var(--surface);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--line-strong);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.08);
+      max-width: calc(100vw - 32px);
+      overflow-x: auto;
+    }
+    #toolbar button {
+      appearance: none; border: none; background: transparent; color: var(--ink);
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 11px; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase;
+      padding: 11px 14px; cursor: pointer; white-space: nowrap;
+      border-right: 1px solid var(--line);
+      transition: background 0.15s, color 0.15s;
+    }
+    #toolbar button:last-child { border-right: none; }
+    #toolbar button:hover { background: var(--accent-soft); }
+    #toolbar button.active { background: var(--ink); color: var(--bg); }
+    #toolbar button.toggle-on { background: var(--accent); color: #fff; }
+
+    #hint {
+      position: fixed; bottom: 72px; left: 50%; transform: translateX(-50%);
+      z-index: 10; font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase;
+      color: var(--muted); pointer-events: none; white-space: nowrap;
+    }
+
+    /* Loader */
+    #loader {
+      position: fixed; inset: 0; z-index: 40;
+      background: var(--bg);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+      transition: opacity 0.4s ease;
+    }
+    #loader.hidden { opacity: 0; pointer-events: none; }
+    .loader-bar {
+      width: 180px; height: 2px; background: var(--line); overflow: hidden; position: relative;
+    }
+    .loader-bar::after {
+      content: ""; position: absolute; left: -60%; top: 0; width: 60%; height: 100%;
+      background: var(--accent);
+      animation: slide 1.1s ease-in-out infinite;
+    }
+    @keyframes slide { 0% { left: -60%; } 100% { left: 100%; } }
+
+    #error-box {
+      display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      z-index: 50; max-width: 440px; padding: 20px 22px;
+      background: #fff; color: #161a1d; border: 2px solid var(--accent);
+      font-size: 13px; line-height: 1.5;
+    }
+    #error-box code { background: #f1f0ec; padding: 1px 5px; }
+
+    @media (max-width: 920px) {
+      #parts-panel { display: none; }
+      #title-block { top: 20px; left: 20px; max-width: 280px; }
+      #hint { display: none; }
+      #toolbar { bottom: 16px; }
+    }
+  </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="viewport"></canvas>
+
+  <div class="corner tl"></div>
+  <div class="corner tr"></div>
+  <div class="corner bl"></div>
+  <div class="corner br"></div>
+
+  <div id="loader">
+    <div class="mono" style="font-size:11px; letter-spacing:0.14em; text-transform:uppercase; color:var(--muted);">
+      Загрузка OBJ / MTL — поз. 04
+    </div>
+    <div class="loader-bar"></div>
+  </div>
+
+  <div id="error-box"></div>
+
+  <header id="title-block">
+    <div class="kicker mono"><span class="sq"></span>Позиция 04 · Формат OBJ</div>
+    <h1>Резервуар для хранения молока</h1>
+    <p class="lead">Вертикальный танк из нержавеющей стали с конусным днищем, смотровым люком, уровнемером и лестницей обслуживания.</p>
+
+    <div class="spec-grid">
+      <div class="spec-cell">
+        <div class="spec-label mono">Высота</div>
+        <div class="spec-value mono">3.08 м</div>
+      </div>
+      <div class="spec-cell">
+        <div class="spec-label mono">Габариты</div>
+        <div class="spec-value mono">2.01 × 2.03 м</div>
+      </div>
+      <div class="spec-cell">
+        <div class="spec-label mono">Ø корпуса</div>
+        <div class="spec-value mono">1.76 м</div>
+      </div>
+      <div class="spec-cell">
+        <div class="spec-label mono">Объём ~</div>
+        <div class="spec-value mono">5 000 л</div>
+      </div>
+    </div>
+
+    <div class="dl-row">
+      <a class="dl-btn primary mono" href="./milk_storage_tank_qr.pdf" target="_blank" rel="noopener">↓ QR PDF</a>
+      <a class="dl-btn mono" href="./05_milk_storage_tank_04.obj" download>↓ .OBJ</a>
+      <a class="dl-btn mono" href="./05_milk_storage_tank_04.mtl" download>↓ .MTL</a>
+    </div>
+  </header>
+
+  <aside id="parts-panel">
+    <div class="panel-head mono">
+      <span>Экспликация узлов</span>
+      <span style="color:var(--accent);">05</span>
+    </div>
+    <button class="part-item active" data-view="hero">
+      <span class="part-num mono">01</span>
+      <span>
+        <span class="part-title">Общий вид</span>
+        <span class="part-desc">Вертикальный цилиндр на 4 регулируемых опорах</span>
+      </span>
+    </button>
+    <button class="part-item" data-view="hatch">
+      <span class="part-num mono">02</span>
+      <span>
+        <span class="part-title">Люк и слив</span>
+        <span class="part-desc">Смотровая дверца с прижимом и красный вентиль</span>
+      </span>
+    </button>
+    <button class="part-item" data-view="sight">
+      <span class="part-num mono">03</span>
+      <span>
+        <span class="part-title">Уровнемер</span>
+        <span class="part-desc">Стеклянная трубка контроля уровня молока</span>
+      </span>
+    </button>
+    <button class="part-item" data-view="ladder">
+      <span class="part-num mono">04</span>
+      <span>
+        <span class="part-title">Лестница</span>
+        <span class="part-desc">Сервисная лестница на 8 ступеней (+X)</span>
+      </span>
+    </button>
+    <button class="part-item" data-view="top">
+      <span class="part-num mono">05</span>
+      <span>
+        <span class="part-title">Верхний узел</span>
+        <span class="part-desc">Конусная крыша, люк загрузки и входной патрубок</span>
+      </span>
+    </button>
+  </aside>
+
+  <div id="hint" class="mono">ЛКМ — вращение · Скролл — масштаб · ПКМ — сдвиг</div>
+
+  <nav id="toolbar">
+    <button data-view="hero" class="active">3/4 Вид</button>
+    <button data-view="front">Спереди</button>
+    <button data-view="ladder">Сбоку</button>
+    <button data-view="top">Сверху</button>
+    <button id="btn-spin" class="toggle-on">Вращение</button>
+    <button id="btn-wire">Сетка</button>
+    <button id="btn-theme">Тёмная</button>
+  </nav>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { MTLLoader } from 'three/addons/loaders/MTLLoader.js';
+    import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    const canvas = document.getElementById('viewport');
+    const loaderEl = document.getElementById('loader');
+    const errorBox = document.getElementById('error-box');
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xf4f3ef);
+    scene.fog = new THREE.Fog(0xf4f3ef, 14, 34);
+
+    const camera = new THREE.PerspectiveCamera(36, window.innerWidth / window.innerHeight, 0.05, 100);
+    camera.position.set(4.1, 2.75, 4.9);
+
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.02;
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+    // Bright architectural studio lighting
+    const hemi = new THREE.HemisphereLight(0xffffff, 0xc8c3b8, 0.95);
+    scene.add(hemi);
+
+    const key = new THREE.DirectionalLight(0xfffaf0, 2.35);
+    key.position.set(6, 9, 6);
+    key.castShadow = true;
+    key.shadow.mapSize.set(2048, 2048);
+    key.shadow.camera.near = 1;
+    key.shadow.camera.far = 26;
+    const sc = 3.6;
+    key.shadow.camera.left = -sc; key.shadow.camera.right = sc;
+    key.shadow.camera.top = sc; key.shadow.camera.bottom = -sc;
+    key.shadow.bias = -0.0004;
+    key.shadow.radius = 3;
+    scene.add(key);
+
+    const fill = new THREE.DirectionalLight(0xdce8f8, 1.05);
+    fill.position.set(-6, 4, 2);
+    scene.add(fill);
+
+    const rim = new THREE.DirectionalLight(0xffffff, 0.9);
+    rim.position.set(-2, 5, -6);
+    scene.add(rim);
+
+    // Architectural drafting floor with crisp cross-grid
+    const floorMat = new THREE.MeshStandardMaterial({ color: 0xeae8e1, roughness: 0.9, metalness: 0.0 });
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    let grid = new THREE.GridHelper(16, 32, 0xbab5aa, 0xd8d5cc);
+    grid.position.y = 0.002;
+    scene.add(grid);
+
+    // Subtle circular plinth ring around tank
+    const ringGeo = new THREE.RingGeometry(1.42, 1.44, 72);
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0x161a1d, opacity: 0.25, transparent: true, side: THREE.DoubleSide });
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.004;
+    scene.add(ring);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.target.set(0, 1.50, 0);
+    controls.minDistance = 1.6;
+    controls.maxDistance = 13.0;
+    controls.maxPolarAngle = Math.PI / 2 - 0.02;
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 0.65;
+
+    // Upgrade MTL materials to crisp PBR metals for stainless steel realism
+    const pbrMap = {
+      StainlessSteel: new THREE.MeshStandardMaterial({ color: 0xd0d4d8, metalness: 0.92, roughness: 0.24 }),
+      BrushedSteel:   new THREE.MeshStandardMaterial({ color: 0xb4bac0, metalness: 0.88, roughness: 0.36 }),
+      DarkSteel:      new THREE.MeshStandardMaterial({ color: 0x434950, metalness: 0.82, roughness: 0.38 }),
+      ValveRed:       new THREE.MeshStandardMaterial({ color: 0xc93b2b, metalness: 0.28, roughness: 0.36 }),
+      SightGlass:     new THREE.MeshPhysicalMaterial({ color: 0xd8edf5, metalness: 0.05, roughness: 0.08, transmission: 0.65, transparent: true, opacity: 0.85, ior: 1.48 }),
+    };
+
+    let tankModel = null;
+    let wireframeOn = false;
+    let darkTheme = false;
+
+    const views = {
+      hero:   { pos: [4.1, 2.75, 4.9],   target: [0.0, 1.50, 0.0] },
+      front:  { pos: [0.0, 1.55, 5.4],   target: [0.0, 1.45, 0.0] },
+      hatch:  { pos: [0.95, 0.95, 2.75], target: [-0.08, 0.72, 0.85] },
+      sight:  { pos: [-2.45, 1.65, 2.25], target: [-0.58, 1.55, 0.62] },
+      ladder: { pos: [4.2, 1.85, 1.3],   target: [0.65, 1.50, 0.0] },
+      top:    { pos: [2.2, 4.95, 2.4],   target: [0.1, 2.55, 0.0] },
+    };
+
+    let animGoal = null;
+    function setView(key) {
+      const v = views[key];
+      if (!v) return;
+      animGoal = { pos: new THREE.Vector3(...v.pos), target: new THREE.Vector3(...v.target) };
+      document.querySelectorAll('[data-view]').forEach(el => {
+        el.classList.toggle('active', el.dataset.view === key);
+      });
+    }
+
+    document.querySelectorAll('[data-view]').forEach(el => {
+      el.addEventListener('click', () => {
+        controls.autoRotate = false;
+        document.getElementById('btn-spin').classList.remove('toggle-on');
+        setView(el.dataset.view);
+      });
+    });
+
+    const btnSpin = document.getElementById('btn-spin');
+    btnSpin.addEventListener('click', () => {
+      controls.autoRotate = !controls.autoRotate;
+      btnSpin.classList.toggle('toggle-on', controls.autoRotate);
+    });
+
+    const btnWire = document.getElementById('btn-wire');
+    btnWire.addEventListener('click', () => {
+      wireframeOn = !wireframeOn;
+      btnWire.classList.toggle('toggle-on', wireframeOn);
+      Object.values(pbrMap).forEach(m => { m.wireframe = wireframeOn; });
+      if (tankModel) {
+        tankModel.traverse(o => {
+          if (o.isMesh && o.material) {
+            (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { m.wireframe = wireframeOn; });
+          }
+        });
+      }
+    });
+
+    const btnTheme = document.getElementById('btn-theme');
+    btnTheme.addEventListener('click', () => {
+      darkTheme = !darkTheme;
+      document.body.classList.toggle('dark', darkTheme);
+      btnTheme.textContent = darkTheme ? 'Светлая' : 'Тёмная';
+      const bgHex = darkTheme ? 0x1c2026 : 0xf4f3ef;
+      scene.background.setHex(bgHex);
+      scene.fog.color.setHex(bgHex);
+      floorMat.color.setHex(darkTheme ? 0x242930 : 0xeae8e1);
+      ringMat.color.setHex(darkTheme ? 0xf1f0ec : 0x161a1d);
+      scene.remove(grid);
+      grid = new THREE.GridHelper(16, 32, darkTheme ? 0x454e59 : 0xbab5aa, darkTheme ? 0x2e353f : 0xd8d5cc);
+      grid.position.y = 0.002;
+      scene.add(grid);
+    });
+
+    controls.addEventListener('start', () => { animGoal = null; });
+
+    // Load MTL then OBJ
+    const mtlLoader = new MTLLoader();
+    mtlLoader.setPath('./');
+    mtlLoader.load(
+      '05_milk_storage_tank_04.mtl',
+      (materials) => {
+        materials.preload();
+        const objLoader = new OBJLoader();
+        objLoader.setMaterials(materials);
+        objLoader.setPath('./');
+        objLoader.load(
+          '05_milk_storage_tank_04.obj',
+          (obj) => {
+            obj.traverse((child) => {
+              if (child.isMesh) {
+                child.castShadow = true;
+                child.receiveShadow = true;
+                const matName = child.material && child.material.name;
+                if (matName && pbrMap[matName]) {
+                  child.material = pbrMap[matName];
+                } else {
+                  child.material = pbrMap.StainlessSteel;
+                }
+              }
+            });
+
+            // Center horizontally around X=0, Z=0 and seat firmly on Y=0
+            const box = new THREE.Box3().setFromObject(obj);
+            const center = box.getCenter(new THREE.Vector3());
+            obj.position.x -= center.x;
+            obj.position.z -= center.z;
+            obj.position.y -= box.min.y;
+
+            tankModel = obj;
+            scene.add(obj);
+            loaderEl.classList.add('hidden');
+          },
+          undefined,
+          showError
+        );
+      },
+      undefined,
+      showError
+    );
+
+    function showError(err) {
+      console.error(err);
+      loaderEl.classList.add('hidden');
+      errorBox.style.display = 'block';
+      errorBox.innerHTML =
+        '<strong>Не удалось загрузить OBJ/MTL модель.</strong><br><br>' +
+        'Локально браузер блокирует <code>file://</code>. Запустите <code>start_viewer.bat</code> ' +
+        'или выполните <code>python -m http.server 8001</code> в папке <code>web_tank</code>.';
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      if (animGoal) {
+        camera.position.lerp(animGoal.pos, 0.08);
+        controls.target.lerp(animGoal.target, 0.08);
+        if (camera.position.distanceTo(animGoal.pos) < 0.012) animGoal = null;
+      }
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
